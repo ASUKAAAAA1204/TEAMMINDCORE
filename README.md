@@ -1,41 +1,33 @@
 # TeamMindHub Desktop
 
-TeamMindHub is now structured around a pure desktop runtime:
+A desktop workspace for turning a collection of documents into searchable material, analysis and reports. The React interface calls Python services through `pywebview`. In desktop mode there is no local HTTP server to start.
 
-- no local HTTP server in desktop mode
-- no REST hop between UI and application services
-- Python runtime and business services execute in-process
-- React frontend talks to Python through a native `pywebview` bridge
+[Runtime assembly](app/runtime.py) · [Desktop bridge](app/desktop/bridge.py) · [React shell](frontend/src/App.tsx) · [Bridge tests](tests/test_desktop_bridge.py)
 
-The old FastAPI surface is still present as a compatibility path, but the primary product direction is desktop-first.
+```mermaid
+flowchart LR
+ UI[React UI] -->|pywebview| Bridge[Desktop bridge]
+ Bridge --> Runtime[Python runtime]
+ Runtime --> Documents[Document ingestion]
+ Runtime --> Retrieval[Retrieval and analysis]
+ Runtime --> Reports[Reports]
+```
 
-## Desktop architecture
+## Choose a starting point
 
-Desktop mode is built from three layers:
-
-1. `app/runtime.py`
-   Assembles repository, parser, retrieval, report, analysis, installer, and orchestrator services without FastAPI.
-2. `app/desktop/bridge.py`
-   Exposes desktop-safe bridge methods such as `fetch_health`, `upload_documents`, `run_retrieval`, and `run_orchestrator`.
-3. `frontend/`
-   Vite/React shell that detects `window.pywebview` and calls the bridge directly instead of `fetch`.
-
-This keeps the app lighter than an Electron-style stack while preserving the same features:
-
-- document ingestion
-- retrieval
-- report generation
-- analysis
-- merge/integration
-- GitHub installer
-- orchestrator workflows
+| Goal | First check |
+| --- | --- |
+| Run the Windows desktop app | Python 3.12+, a virtual environment and the [desktop entry point](app/desktop/main.py) |
+| Change the UI | Install from the [frontend lockfile](frontend/package-lock.json), then rebuild the Vite assets |
+| Diagnose a blank window | Run `teammindhub-desktop-doctor --json` and check [asset resolution](app/desktop/assets.py) |
+| Integrate an HTTP client | Use the separate compatibility mode described below |
 
 ## Run as desktop app
 
 ### 1. Create or activate the Python environment
 
 ```powershell
-cd D:\programss\p2
+# From the repository root
 py -3.12 -m venv .uvenv
 .\.uvenv\Scripts\Activate.ps1
 python -m pip install -U pip
@@ -71,7 +63,7 @@ Desktop mode stores app state outside the repo by default.
 Override it if needed:
 
 ```powershell
-$env:APP_BASE_DIR = 'D:\custom\TeamMindHub'
+$env:APP_BASE_DIR = (Join-Path $env:LOCALAPPDATA "TeamMindHub")
 teammindhub-desktop
 ```
 
@@ -82,7 +74,7 @@ teammindhub-desktop
 If you already have a built `index.html`, point the desktop launcher at it:
 
 ```powershell
-$env:TMH_DESKTOP_INDEX_PATH = 'D:\programss\p2\frontend\dist\index.html'
+$env:TMH_DESKTOP_INDEX_PATH = (Join-Path $PWD "frontend/dist/index.html")
 teammindhub-desktop
 ```
 
@@ -91,7 +83,7 @@ This is useful for packaging or locked-down environments where `npm run build` s
 ### Override the detected project root
 
 ```powershell
-$env:TMH_DESKTOP_PROJECT_ROOT = 'D:\programss\p2'
+$env:TMH_DESKTOP_PROJECT_ROOT = $PWD.Path
 teammindhub-desktop
 ```
 
@@ -109,9 +101,10 @@ Desktop mode uses `frontend/`, not `app/ui/`.
 If startup needs to build the frontend manually:
 
 ```powershell
-cd D:\programss\p2\frontend
-npm install
+Push-Location ./frontend
+npm ci
 npm run build
+Pop-Location
 ```
 
 ## Build a distributable desktop app
@@ -121,7 +114,7 @@ The desktop build path now has a dedicated packaging entrypoint based on PyInsta
 Install build tooling:
 
 ```powershell
-cd D:\programss\p2
+# From the repository root
 .\.uvenv\Scripts\Activate.ps1
 python -m pip install -e .[desktop-build]
 ```
@@ -206,7 +199,7 @@ Override the detected tool paths when needed:
 teammindhub-desktop-build `
   --build-installer `
   --iscc-path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
-  --ollama-exe-path "C:\Users\33671\AppData\Local\Programs\Ollama\ollama app.exe"
+  --ollama-exe-path "$env:LOCALAPPDATA\Programs\Ollama\ollama app.exe"
 ```
 
 ## Diagnose the desktop environment
@@ -274,10 +267,11 @@ More variables are listed in [`.env.example`](./.env.example).
 
 ## Validation
 
-Validated in this workspace:
+From the repository root, install the development extras before running tests:
 
 ```powershell
-& '.\.uvenv\Scripts\python.exe' -m pytest -q --basetemp D:\programss\p2\.tmp\pytest-desktop
+python -m pip install -e ".[dev]"
+python -m pytest -q tests/test_desktop_bridge.py tests/test_desktop_assets.py
 cd frontend
 npx tsc -b
 ```
@@ -290,8 +284,6 @@ Desktop-path validation covered by tests:
 - installer/search bridge path with isolated stubs
 - desktop asset resolution and startup override handling
 
-Environment-specific limitations still observed here:
-
-- `npm run build` may fail in this sandbox with `esbuild` `spawn EPERM`
+If `esbuild` reports `spawn EPERM`, check whether the build environment permits child processes before retrying.
 
 GitHub release automation template is provided in [`.github/workflows/release-desktop.yml`](./.github/workflows/release-desktop.yml). It builds the Windows installer on `windows-latest`, uploads the installer artifact, and attaches it to GitHub Releases when triggered by a published release.
