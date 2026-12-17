@@ -11,3 +11,9 @@ data/
 node_modules/
 *.egg-info/
 !.gitkeep
+
+# Developer-only environments and local settings
+/.uvenv_old_probe/
+.env
+.env.*
+!.env.example
