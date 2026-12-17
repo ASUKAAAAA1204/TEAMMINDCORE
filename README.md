@@ -1,6 +1,6 @@
 # TeamMindHub Desktop
 
-A desktop workspace for turning a collection of documents into searchable material, analysis and reports. The React interface calls Python services through `pywebview`. In desktop mode there is no local HTTP server to start.
+**From source documents to reports, in one desktop process.** TeamMindHub connects a React workspace to Python through a native `pywebview` bridge. The same runtime handles document ingestion, retrieval, analysis and report assembly, keeping the desktop workflow independent of a local web server.
 
 [Runtime assembly](app/runtime.py) · [Desktop bridge](app/desktop/bridge.py) · [React shell](frontend/src/App.tsx) · [Bridge tests](tests/test_desktop_bridge.py)
 
